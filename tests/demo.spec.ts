@@ -711,3 +711,16 @@ test('🎯 focus rings are read honestly: outline-none is no ring, a drop shadow
   expect(focus.length, 'only the pale ring; not the outer blue one, not the drop shadow').toBe(1)
   expect(r.skipped.map((s) => s.reason).join('\n')).toContain("browser's own focus ring")
 })
+
+test('💊 a full-width pill frames the one box in it; a strip holding TWO boxes frames neither', async ({ page }) => {
+  await page.setContent(`<style>body{background:#fff;font:14px system-ui}
+    .pill{display:flex;align-items:center;gap:4px;border:1px solid #6b7280;border-radius:8px;padding:2px 8px;background:#f3f4f6}
+    .pill select,.pill input{border:0;background:transparent}</style>
+  <label class="pill">✦ <span>speed</span><select aria-label="speed"><option>slow</option></select></label>
+  <span class="pill" style="display:inline-flex">mana <input aria-label="at least" style="width:2.5rem"> – <input aria-label="at most" style="width:2.5rem"></span>`)
+  const r = await contrastCheck(page, { skip: ['focus', 'text', 'placeholders'], throwOnFindings: false })
+  const where = r.findings.map((f) => f.human).join('\n')
+  expect(where).not.toContain('"speed"') // the full-width pill IS its frame
+  expect(where).toContain('"at least"') // two boxes in one strip: each needs its own edge
+  expect(where).toContain('"at most"')
+})

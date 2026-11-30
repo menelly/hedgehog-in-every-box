@@ -391,12 +391,16 @@ function measureInPage(a: { within: string | null; ignore: string; parts: string
         return { best, bestFg, bestBg, picture: around.picture }
       }
       let e = edge(f)
-      // 💊 a borderless box inside a pill (a search box with its icon beside it): the PILL draws
+      // 💊 a borderless box inside a pill (a search box with its icon beside it, a full-width
+      // settings pill): the PILL draws
       // the frame a person looks for. Try the nearest snug wrappers before calling it lost.
       if (e.best < 3) {
         for (let w = f.parentElement, k = 0; w && k < 3 && w !== root.parentElement; w = w.parentElement, k++) {
           const wr = w.getBoundingClientRect()
-          if (wr.height > r.height * 2.5 + 8 || wr.width > r.width + 160) break
+          // a wrapper frames THIS box only if it's about one line tall and holds no other control
+          // (a full-width pill is still the frame; a toolbar of three boxes isn't)
+          const others = [...w.querySelectorAll('input:not([type="hidden"]), select, textarea, button')].filter((o) => o !== f)
+          if (wr.height > r.height * 2.5 + 8 || others.length) break
           const we = edge(w)
           if (we.best > e.best) e = we
           if (e.best >= 3) break
