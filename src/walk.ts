@@ -133,7 +133,13 @@ export function expectedIn(b: BoxInfo, c: Case): string {
   if (b.type !== 'textarea') t = t.replace(/[\r\n]/g, '')
   // (Chromium trims email boxes but NOT url boxes, whatever the spec suggests: measured, not assumed)
   if (b.type === 'email') t =t.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
-  if (b.maxLength) t = t.slice(0, b.maxLength)
+  if (b.maxLength) {
+    t = t.slice(0, b.maxLength)
+    // 🧩 Chromium won't leave HALF an emoji behind: when the cut lands inside a surrogate
+    // pair it drops the lone high half too (Chaos Cache, Nov 2026: a 6-character set-code
+    // box was "expected" to hold 👩🏽‍ plus half of 💻). Expect what a browser keeps.
+    if (/[\uD800-\uDBFF]$/.test(t)) t = t.slice(0, -1)
+  }
   return t
 }
 

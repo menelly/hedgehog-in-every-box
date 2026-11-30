@@ -724,3 +724,10 @@ test('💊 a full-width pill frames the one box in it; a strip holding TWO boxes
   expect(where).toContain('"at least"') // two boxes in one strip: each needs its own edge
   expect(where).toContain('"at most"')
 })
+
+test('🧩 maxlength that lands inside an emoji: the walk expects what the browser keeps, not half a surrogate', async ({ page }) => {
+  await page.setContent(`<label>set code <input maxlength="6"></label>`)
+  const r = await web.walkEveryTextbox(page, { throwOnFindings: false })
+  expect(r.findings.filter((f) => f.what.startsWith('holds'))).toEqual([])
+  expect(r.passed).toBeGreaterThan(10)
+})
