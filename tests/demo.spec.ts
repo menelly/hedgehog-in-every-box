@@ -602,3 +602,78 @@ test('✂️🎀 clipping by a shape: a bookmark ribbon notched at the bottom, l
   await page.setContent(ribbon('12px'))
   expect((await web.clippingCheck(page, { modes: ['normal'] })).passed).toBe(1)
 })
+
+// ─────────────────────────────── 🎨 contrast through every layer, in every theme ───────────────────────────────
+// 🧾 Chaos Cache, November 2026: a see-through PIN sheet on a see-through backdrop was fine in the
+// dark theme and mud in the light one. broken-themes.html is that sheet in miniature.
+
+import { contrastCheck, inEveryTheme, measureContrast, themesByClass } from '../src'
+
+const THEMES = themesByClass(['', 'light', 'pink'])
+const inTheme = (r: Report, theme: string) => r.findings.filter((f) => f.where.startsWith(`[${theme}] `))
+
+test('🎨 contrast in every theme: CATCHES the see-through sheet, but only where it breaks (light + pink, not dark)', async ({ page }) => {
+  await page.goto('/broken-themes.html')
+  const r = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { within: '[role=dialog]', throwOnFindings: false }), { throwOnFindings: false })
+  // dark: the bugs hide here, which is exactly why one theme isn't enough
+  expect(inTheme(r, 'default')).toEqual([])
+  for (const theme of ['light', 'pink']) {
+    const ids = new Set(inTheme(r, theme).map((f) => f.caseId))
+    expect(ids, theme).toContain('color-contrast-layers')
+  }
+  // the light theme's box: a border one shade off white, a fill the same as the panel
+  const lightField = inTheme(r, 'light').find((f) => f.caseId === 'color-contrast-layers' && f.human.includes('Whose cards?'))
+  expect(lightField, 'the heading is named in the finding').toBeTruthy()
+  expect(lightField!.human).toMatch(/^In the light theme: /)
+})
+
+test('🎨 contrast in every theme: PASSES the fixed sheet (opaque panel, per-theme line and ring)', async ({ page }) => {
+  await page.goto('/fixed-themes.html')
+  const r = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { within: '[role=dialog]', throwOnFindings: false }))
+  expect(r.passed).toBeGreaterThan(12) // three themes × heading, words, label, button, placeholder, box, ring…
+})
+
+test('🎨 the layers are really mixed: the broken sheet\'s heading sits on page + 70% black + 30% black', async ({ page }) => {
+  await page.goto('/broken-themes.html')
+  await THEMES[1].apply(page) // light
+  const m = await measureContrast(page, { within: '[role=dialog]' })
+  const h = m.find((x) => x.words === 'Whose cards?')!
+  // white under 70% black = 76.5, then under 30% black = 53.55 → #363636
+  expect(h.bg).toBe('#363636')
+  expect(h.ratio).toBeLessThan(2)
+})
+
+test('🔲🎯 field borders and focus rings: CATCHES the faint box (light) and the cyan ring on pink, PASSES them fixed', async ({ page }) => {
+  await page.goto('/broken-themes.html?closed')
+  const bad = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { throwOnFindings: false }), { throwOnFindings: false })
+  expect(inTheme(bad, 'light').map((f) => f.caseId)).toContain('ui-boundary-contrast')
+  expect(inTheme(bad, 'pink').map((f) => f.caseId)).toContain('focus-ring-contrast')
+  expect(inTheme(bad, 'default')).toEqual([])
+  await page.goto('/fixed-themes.html?closed')
+  const good = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { throwOnFindings: false }))
+  expect(good.passed).toBeGreaterThan(6)
+})
+
+test('🎨 honest edges: covered text isn\'t judged, words on a picture are listed for a person, not passed', async ({ page }) => {
+  await page.goto('/fixed-themes.html')
+  await THEMES[1].apply(page)
+  const r = await contrastCheck(page, { skip: ['focus'] })
+  // the unreadable #ddd sentence is BEHIND the open dialog: not a finding
+  expect(r.findings).toEqual([])
+  const why = r.skipped.map((s) => s.reason).join('\n')
+  expect(why).toContain('words on a picture')
+  expect(why).toContain('check these by eye')
+  // and data-contrast-ok is respected
+  await page.evaluate(() => document.querySelector('.sheet p')!.setAttribute('style', 'color:#eee'))
+  const flagged = await contrastCheck(page, { skip: ['focus'], throwOnFindings: false })
+  expect(flagged.findings.length).toBe(1)
+  await page.evaluate(() => document.querySelector('.sheet p')!.setAttribute('data-contrast-ok', ''))
+  expect((await contrastCheck(page, { skip: ['focus'] })).findings).toEqual([])
+})
+
+test('🎨 a page with nothing in scope is skipped with a reason, never passed', async ({ page }) => {
+  await page.setContent('<div id="empty"></div>')
+  const r = await contrastCheck(page, { within: '#empty', skip: ['focus'] })
+  expect(r.passed).toBe(0)
+  expect(r.skipped.map((s) => s.reason).join()).toContain('this is not a pass')
+})

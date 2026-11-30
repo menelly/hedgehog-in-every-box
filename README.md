@@ -26,16 +26,16 @@ Ren's example from the same thread: one page showed three numbers that were supp
 
 ## Every case says where it came from
 
-The catalogue has **86 cases**, and each one is labelled honestly:
+The catalogue has **89 cases**, and each one is labelled honestly:
 
 | label | count | meaning |
 |---|---|---|
-| 🧾 **incident** | 19 | It broke one of our real apps. The entry names the app and the month. |
+| 🧾 **incident** | 20 | It broke one of our real apps. The entry names the app and the month. |
 | 🦔 **Ren's list** | 9 | On the list of things Ren types into every box. No single recorded incident: a habit that keeps finding things. |
 | 🌐 **widespread** | 2 | Ren hits it across many apps, not one of ours. |
 | 🗣️ **Ren's advocacy** | 4 | Ren named it from decades of disability-rights work, answering someone who'd left it out. Not an incident in our apps: a person telling you who your app forgot. |
 | 💬 **community** | 11 | Someone outside the house: a commenter replying to Ren on r/AskVibecoders, or a public list someone posted on X. The entry says who and where. Good idea, no incident on file. |
-| 📘 **generic** | 41 | Plain best practice (often a WCAG criterion), labelled so nobody mistakes it for a war story. |
+| 📘 **generic** | 43 | Plain best practice (often a WCAG criterion), labelled so nobody mistakes it for a war story. |
 
 The full list, with every "why" and every receipt: **[CATALOGUE.md](CATALOGUE.md)**.
 
@@ -146,6 +146,8 @@ For a test that is only about one category, skip it visibly: `test.skip(!h.appli
 | `prematureSubmitCheck(page, opts)` | The Export / Save / Submit button sitting above settings in the same flow that can't be seen from it, so it gets pressed before anyone meets them. |
 | `keyboardCheck(page, opts)` | The on-screen keyboard covering the box (below). |
 | `a11ySmoke(page, opts)` | Accessible names, Tab reaches everything with a visible focus ring, 24px targets (or spaced so they can't be mis-hit, per WCAG 2.5.8), no drag-only sliders, no drag-only handles on a canvas or overlay (Tab reaches them and the arrow keys move them, or a number box nudges them), reflow at 200% zoom and phone width, no white boxes on a dark theme, text contrast (axe's color-contrast rule, every failing piece of text listed with its colours and ratio), a way out of Mr/Mrs, pictures that say what they are, and the rest of axe if you have it. |
+| `contrastCheck(page, opts)` | Contrast against what is **really painted** under each word: every layer at that point mixed, with transparency, opacity and a gradient's worst stop, so a see-through dialog on a see-through backdrop is judged as the eye sees it. Text and placeholders at WCAG AA (4.5:1, 3:1 large), text boxes standing out from what's around them (3:1, border or fill), and focus rings at 3:1 against what they're drawn on (Tab only, no clicks, so an open dialog stays open). Works inside iframes. No axe needed. |
+| `inEveryTheme(page, themes, run)` | Runs any check once per theme, with the popup still open, and gives back one report where every finding says which theme it was in. `themesByClass`, `themesByAttribute` and `themesByColorScheme` build the theme list. |
 | `dictationCheck(page, opts)` | Speech-to-text into every free-text box: a whole phrase at once, a word corrected mid-sentence, a second phrase joined on. The box must keep exactly what was said. |
 | `keepsWhatWasTyped(page, opts)` | Fill every box, make one wrong, submit. Every box must still hold what was typed, the wrong one included. |
 | `actionableErrors(page, opts)` | Makes the save fail (the connection drops, then the server answers 500) and reads what appeared on screen. Nothing at all, a "Saving…" that never stops, or only "Something went wrong" is a finding. |
@@ -224,6 +226,23 @@ His list also had the person who clicks submit four times. That one was already 
 - **🖐️ Handles you can only drag.** The old drag-only slider rule, carried over to a canvas: a calibrator's grid lines, a crop corner, a split-pane divider. `a11ySmoke` finds anything with a move, grab or resize cursor (and `role="slider"` or `"separator"`), focuses it and presses the arrow keys. It must be reachable by Tab and actually move, or have a number box beside it. A handle drawn *on* a canvas, with no element of its own, can't be found this way: test that one by hand.
 
 And one lesson for anyone's tests, ours included: **`toBeVisible()` only means "has a box".** In the same session, a theme rule pushed a fixed-position toast about 1,700px off-screen, and `toBeVisible()` passed it. For anything a person must see, use `expect(locator).toBeInViewport()`. The hedgehog's own checks now follow the same rule: when `actionableErrors` and `slowNetwork` read what the screen said, words in a fixed box outside the window, or parked off the left or top edge, don't count (text further down the page still does, because a person can scroll to it). The proof suite keeps the trap as a test.
+
+**🎨 See-through boxes, in every theme.** In November 2026 Ren opened the PIN sheet in our card-collection app (a Tauri desktop app) in a light theme, live in the release build, days before a demo, and couldn't read it. The sheet was black at 30% on a backdrop of black at 70%. In the dark themes that came out fine; in the light ones the dark words sat on a muddy grey made of three layers, with the page bleeding through. Only one page of that app had ever been contrast-checked in more than one theme. Two new pieces came out of it:
+
+- `contrastCheck` asks the browser what is stacked under each word (`elementsFromPoint`) and mixes every layer from the bottom up, the way the eye gets it. Text over a picture can't be judged by a colour sum, so it's listed for a person to check, never passed; text covered by an open dialog isn't for reading right now, so it's left alone. It also checks that text boxes stand out from their surroundings and that focus rings can be seen (a pale cyan ring that pops on dark vanishes on pink).
+- `inEveryTheme` runs it (or any check) in every theme with the popup still open. A theme picker means every popup is really one popup per theme.
+
+```ts
+import { contrastCheck, inEveryTheme, themesByClass } from 'hedgehog-in-every-box'
+
+test('the PIN sheet, in every theme', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'PIN' }).click()
+  await inEveryTheme(page, themesByClass(['', 'light', 'pink']), (p) =>
+    contrastCheck(p, { within: '[role=dialog]', throwOnFindings: false }),
+  )
+})
+```
 
 ## Manual checklist for React Native / Expo and desktop shells
 

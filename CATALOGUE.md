@@ -2,14 +2,14 @@
 
 *Generated from `src/catalogue.ts` by `npm run catalogue`. Edit the source, not this file.*
 
-**86 cases.** Where each one came from:
+**89 cases.** Where each one came from:
 
-- 🧾 incident: **19**. It broke one of our real apps; the entry names the app and the month.
+- 🧾 incident: **20**. It broke one of our real apps; the entry names the app and the month.
 - 🦔 Ren's list: **9**. On the list of things Ren types into every box by hand. No single recorded incident.
 - 🌐 widespread: **2**. Ren hits it across many apps, not one of ours.
 - 🗣️ Ren's advocacy: **4**. Ren named it from decades of disability-rights work, answering someone who left it out. Not an incident in our apps: a person telling you who your app forgot.
 - 💬 community: **11**. Someone outside the house: a commenter replying to Ren, or a public list someone posted. The entry says who and where. Good idea, no incident on file.
-- 📘 generic: **41**. Plain best practice, labelled so nobody mistakes it for a war story.
+- 📘 generic: **43**. Plain best practice, labelled so nobody mistakes it for a war story.
 
 ## 🧑 Names
 
@@ -627,6 +627,30 @@
 - **How it's checked:** a11ySmoke runs axe's color-contrast rule only (WCAG 2 AA: 4.5:1, or 3:1 for large text) and lists every failing piece of text with its colours and ratio
 - **Applies to:** web-desktop, web-mobile, desktop-shell
 - **Where we learned it:** 🗣️ Ren's advocacy. Ren's answer to an audit prompt on r/vibecoding (August 2026) that gave accessibility one line. WCAG 1.4.3 Contrast (Minimum).
+
+### see-through boxes, and every theme `color-contrast-layers`
+
+- **Input:** *(an action)*
+- **Why a real person does this:** The colour your eye gets is every layer under the words mixed together, and a see-through dialog on a see-through backdrop is three layers deep. A box that reads fine in the dark theme can turn to mud in the light one, and a theme picker means every popup is really fifteen popups.
+- **How it's checked:** contrastCheck mixes every background under each piece of text (elementsFromPoint, with transparency, opacity and the worst stop of a gradient) and holds it to WCAG AA (4.5:1, 3:1 large), placeholders included; inEveryTheme runs it once per theme with the popup still open
+- **Applies to:** web-desktop, web-mobile, desktop-shell
+- **Where we learned it:** 🧾 incident. **Chaos Cache, November 2026.** The PIN sheet ("Whose cards? / open my collection") was black at 30% on a backdrop of black at 70%. In the light themes its dark words sat on a muddy grey and the page bled through. Only one page had ever been contrast-checked in more than one theme. *Found by: Ren, live in the release build, days before a demo.*
+
+### a text box you can find `ui-boundary-contrast`
+
+- **Input:** *(an action)*
+- **Why a real person does this:** A box drawn in a border one shade off the page is invisible to low vision and on a cheap screen, so people can't find where to type. Its border, or its fill, has to stand out from what's around it.
+- **How it's checked:** contrastCheck: every text box, select and textarea differs from what is painted around it by 3:1, through its border or its fill
+- **Applies to:** web-desktop, web-mobile, desktop-shell
+- **Where we learned it:** 📘 generic. WCAG 1.4.11 Non-text Contrast.
+
+### a focus ring you can actually see `focus-ring-contrast`
+
+- **Input:** *(an action)*
+- **Why a real person does this:** A focus ring in a colour close to the page is a ring nobody can find, which is the same as no ring for a keyboard user. Themes are where this hides: the ring colour that pops on dark can vanish on pink.
+- **How it's checked:** contrastCheck presses Tab (no clicks, so an open dialog stays open) and holds each outline or box-shadow ring to 3:1 against what it is drawn on
+- **Applies to:** web-desktop, web-mobile, desktop-shell
+- **Where we learned it:** 📘 generic. WCAG 1.4.11 Non-text Contrast, 2.4.13 Focus Appearance.
 
 ### a way out of Mr and Mrs `honorific-opt-out`
 

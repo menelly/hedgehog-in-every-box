@@ -1,0 +1,56 @@
+<!doctype html>
+<!--
+  🎨 The same themed app as broken-themes.html, with the bugs fixed. Each fix is marked ✅.
+  The fixes are at the TOKEN level (the sheet uses the panel colour, the line and ring tokens
+  are chosen per theme), so every popup in every theme gets them, not just this one.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hedgehog Themes (fixed)</title>
+<style>
+  :root { --bg: #0b0f18; --panel: #151c2a; --ink: #e9eef7; --dim: #9aa8bf; --glow: #4fd6d2; --line: #6b7b94; --field: #0b111c; }
+  body.theme-light { --bg: #ffffff; --panel: #f6f7f9; --ink: #1f2430; --dim: #5b6575; --glow: #0f766e; --line: #767c88; --field: #f6f7f9; }
+  /* ✅ focus-ring-contrast: pink gets a ring from its own palette (deep rose), not dark's cyan */
+  body.theme-pink  { --bg: #fff0fb; --panel: #fff7fd; --ink: #602a63; --dim: #8a4a8c; --glow: #9d174d; --line: #b0488f; --field: #ffffff; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+  main { padding: 1rem; }
+  /* behind the dialog: unreadable on purpose, and COVERED, so nobody should be judging it right now */
+  .behind { color: #dddddd; }
+  .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: grid; place-items: start center; padding-top: 3rem; }
+  /* ✅ color-contrast-layers: the sheet is OPAQUE, in the theme's panel colour. The backdrop can
+     dim the page all it likes; nothing under the words but the panel. */
+  .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; width: 22rem; }
+  .sheet h1 { font-size: 18px; margin: 0 0 0.25rem; }
+  .sheet p { color: var(--dim); margin: 0 0 0.75rem; }
+  /* ✅ ui-boundary-contrast: every theme's --line stands 3:1 off its page and panel */
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 0.5rem; border: 1px solid var(--line); background: var(--field); color: var(--ink); border-radius: 8px; }
+  input::placeholder { color: var(--dim); }
+  button { font: inherit; margin-top: 0.75rem; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+  .picture { margin-top: 0.75rem; padding: 0.5rem; color: #fff; background: #334 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='4' height='4' fill='%23f0f'/%3E%3C/svg%3E"); }
+  /* ?closed: no dialog, the page's own search box and button take focus */
+  body.closed .scrim, body.closed .behind { display: none; }
+  body:not(.closed) .tools { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Your collection</h1>
+  <div class="tools"><label for="q">search</label> <input id="q" placeholder="search the cards" style="width:14rem"> <button type="button">search</button></div>
+  <p class="behind">This sentence is behind the dialog. It's covered, so it's not for reading right now.</p>
+</main>
+<div class="scrim">
+  <form class="sheet" role="dialog" aria-modal="true" aria-labelledby="t" onsubmit="return false">
+    <h1 id="t">Whose cards?</h1>
+    <p>Type your PIN. A new PIN opens an empty collection.</p>
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" placeholder="your PIN">
+    <button type="submit">open my collection</button>
+    <div class="picture">words on a picture</div>
+  </form>
+</div>
+<script>if (location.search.includes('closed')) document.body.classList.add('closed')</script>
+</body>
+</html>

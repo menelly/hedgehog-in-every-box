@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test'
 import { CATALOGUE, KIND_PLATFORMS, type Kind } from './catalogue'
 import { a11ySmoke, type A11yOptions } from './a11y'
 import { clippingCheck, type ClippingOptions } from './clipping'
+import { contrastCheck, inEveryTheme, type ContrastOptions, type Theme } from './contrast'
 import { dictationCheck, type DictationOptions } from './dictation'
 import { prematureSubmitCheck, type PrematureSubmitOptions } from './flow'
 import { comeBackTomorrow, doubleSubmit, roundTripValue, survivesReload, type ComeBackTomorrowOptions, type DoubleSubmitOptions, type RoundTripValueOptions, type SurvivesReloadOptions } from './interaction'
@@ -39,6 +40,7 @@ export * from './submit'
 export * from './numbers'
 export * from './overlap'
 export * from './flow'
+export * from './contrast'
 
 const KIND_WORDS: Record<Kind, string> = {
   name: 'names',
@@ -92,5 +94,7 @@ export function hedgehog(defaults: CommonOptions = {}) {
     floatingPointCheck: (page: Page, o: FloatingPointOptions = {}) => floatingPointCheck(page, { ...d, ...o }),
     overlapCheck: (page: Page, o: OverlapOptions = {}) => overlapCheck(page, { ...d, ...o }),
     prematureSubmitCheck: (page: Page, o: PrematureSubmitOptions = {}) => prematureSubmitCheck(page, { ...d, ...o }),
+    contrastCheck: (page: Page, o: ContrastOptions = {}) => contrastCheck(page, { ...d, ...o }),
+    inEveryTheme: (page: Page, themes: Theme[], run: Parameters<typeof inEveryTheme>[2], o: Parameters<typeof inEveryTheme>[3] = {}) => inEveryTheme(page, themes, run, { ...d, ...o }),
   }
 }
