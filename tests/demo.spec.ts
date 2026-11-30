@@ -9,7 +9,7 @@
  * "caught it" AND at "clean".
  */
 import { devices, expect, test, type Page } from '@playwright/test'
-import { CATALOGUE, FLOAT_CRUMBS, hedgehog, type Report } from '../src'
+import { CATALOGUE, FLOAT_CRUMBS, hedgehog, visibleTexts, type Report } from '../src'
 
 let n = 0
 const profile = () => `t${Date.now()}-${process.pid}-${n++}`
@@ -241,7 +241,7 @@ test('♿ a11y smoke: PASSES the fixed form (axe included)', async ({ page }) =>
 // ONE line. Ren answered with the questions it should have asked. These test those.
 
 /** a11ySmoke with only Ren's three page checks switched on */
-const rensQuestions = { skip: ['names', 'keyboard', 'targets', 'sliders', 'reflow', 'dark', 'axe'] as const }
+const rensQuestions = { skip: ['names', 'keyboard', 'targets', 'sliders', 'handles', 'reflow', 'dark', 'axe'] as const }
 const only = (r: Report, caseId: string) => r.findings.filter((f) => f.caseId === caseId)
 
 test('🗣️ contrast, honorifics, pictures: CATCHES the broken form', async ({ page }) => {
@@ -469,4 +469,211 @@ test('🪙 0.1 + 0.2: a page with no decimals is skipped with a reason, not pass
   const r = await web.floatingPointCheck(page)
   expect(r.passed).toBe(0)
   expect(r.skipped[0].reason).toMatch(/^no decimal numbers on screen/)
+})
+
+// ─────────────────── 🔭 from a desktop-app test-drive (Lumen, November 2026) ───────────────────
+// A live test-drive of a Tauri desktop planner app of ours. Lumen read the screenshots and turned
+// what a person's eyes caught into four checks (and one lesson for our own tests). The proof pages
+// are broken-planner.html and fixed-planner.html: a side rail, a ribbon, an export panel, a page
+// calibrator and a toast.
+
+test('✂️🎀 clipping by a shape: CATCHES the notched ribbon and the leaf on the heading', async ({ page }) => {
+  await page.goto('/broken-planner.html')
+  const r = await web.clippingCheck(page, { throwOnFindings: false })
+  const shape = only(r, 'shape-clipped-text')
+  // the ribbon's own clip-path cuts "Home", at every size
+  const ribbon = shape.filter((f) => f.where === 'div#ribbon.ribbon')
+  expect(ribbon.map((f) => f.what)).toEqual(['normal', 'large-text', 'zoom-200'].map((m) => `cut by the clip-path / mask on div#ribbon.ribbon (${m})`))
+  expect(ribbon[0].human).toMatch(/^Part of "Home" is cut away at normal size, by the clip-path \/ mask on div#ribbon\.ribbon, so a letter can read as a different one\./)
+  // a decorative SVG leaf painted over the end of the heading (pointer-events: none doesn't hide it from us)
+  expect(shape.some((f) => f.where === 'h2.flourished' && f.what === 'cut by ellipse, painted on top of it (normal)')).toBe(true)
+  // nothing overflowed, so the old checks had nothing to say about either one
+  expect(r.findings.filter((f) => /ribbon|flourished/.test(f.where) && f.caseId !== 'shape-clipped-text')).toEqual([])
+})
+
+test('✂️🎀 clipping by a shape: PASSES the fixed planner (label clear of the notch, leaf beside the heading)', async ({ page }) => {
+  await page.goto('/fixed-planner.html')
+  const r = await web.clippingCheck(page)
+  expect(r.passed).toBe(3)
+})
+
+test('🎯 overlap: CATCHES the corner Home button sitting on the first rail tab', async ({ page }) => {
+  await page.goto('/broken-planner.html')
+  const r = await web.overlapCheck(page, { throwOnFindings: false })
+  expect(r.findings.map((f) => f.where)).toEqual(['"Home" button × "Monthly" tab'])
+  expect(r.findings[0].caseId).toBe('controls-overlap')
+  expect(r.findings[0].what).toBe('overlap 48×36px, "Home" button wins')
+  expect(r.findings[0].human).toMatch(/^"Home" button sits on top of "Monthly" tab \(48×36px of overlap\), so a click there reaches "Home" button, and that part of "Monthly" tab can't be pressed\./)
+})
+
+test('🎯 overlap: PASSES the fixed planner, and the original fixed form', async ({ page }) => {
+  await page.goto('/fixed-planner.html')
+  expect((await web.overlapCheck(page)).passed).toBe(1)
+  // a second page it has never seen: the clear × beside the name box, the sticky footer, the slider
+  await page.goto(`/fixed.html?profile=${profile()}`)
+  expect((await web.overlapCheck(page)).passed).toBe(1)
+})
+
+test('🎯 overlap: a clear × inside a text box is a pattern, not a collision; data-overlap-ok is respected', async ({ page }) => {
+  await page.setContent(`
+    <div style="position:relative;width:240px"><label for="q">Search</label><input id="q" style="width:240px;height:32px;box-sizing:border-box">
+      <button aria-label="Clear" style="position:absolute;right:4px;bottom:4px;width:24px;height:24px">×</button></div>
+    <div data-overlap-ok style="position:relative;height:40px"><button style="position:absolute;left:0;width:60px">One</button><button style="position:absolute;left:30px;width:60px">Two</button></div>
+    <div style="position:relative;height:40px"><button style="position:absolute;left:0;width:60px">Three</button><button style="position:absolute;left:30px;width:60px">Four</button></div>`)
+  const r = await web.overlapCheck(page, { throwOnFindings: false })
+  expect(r.findings.map((f) => f.where)).toEqual(['"Three" button × "Four" button'])
+})
+
+test('📤 premature submit: CATCHES Export sitting above the options two scrolls down', async ({ page }) => {
+  await page.goto('/broken-planner.html')
+  const r = await web.prematureSubmitCheck(page, { throwOnFindings: false })
+  expect(r.findings).toHaveLength(1)
+  expect(r.findings[0].caseId).toBe('submit-above-options')
+  expect(r.findings[0].where).toBe('"Export"')
+  expect(r.findings[0].what).toBe('3 setting(s) below it, out of sight: "Paper size", "Include notes pages", "Margin (mm)"')
+  expect(r.findings[0].human).toMatch(/^"Export" sits above 3 settings in the same flow/)
+  // and it put the scroll back the way it found it
+  expect(await page.locator('section.export').evaluate((el) => el.scrollTop)).toBe(0)
+})
+
+test('📤 premature submit: PASSES the fixed planner (options first), and the original fixed form', async ({ page }) => {
+  await page.goto('/fixed-planner.html')
+  expect((await web.prematureSubmitCheck(page)).passed).toBe(1) // it found Export, scrolled to it, and nothing waits below
+  await page.goto(`/fixed.html?profile=${profile()}`)
+  expect((await web.prematureSubmitCheck(page)).passed).toBe(1) // Save, at the end of the form
+})
+
+test('📤 premature submit: a page with no primary action is skipped with a reason, not passed', async ({ page }) => {
+  await page.setContent('<label for="n">Note</label><input id="n"><button type="button">Cancel</button>')
+  const r = await web.prematureSubmitCheck(page)
+  expect(r.passed).toBe(0)
+  expect(r.skipped[0].reason).toMatch(/^no primary action found/)
+})
+
+/** a11ySmoke with only the drag-handle check switched on */
+const handlesOnly = { skip: ['names', 'keyboard', 'targets', 'sliders', 'reflow', 'dark', 'contrast', 'honorific', 'images', 'axe'] as ('names' | 'keyboard' | 'targets' | 'sliders' | 'reflow' | 'dark' | 'contrast' | 'honorific' | 'images' | 'axe')[] }
+
+test('🖐️ drag-only handles: CATCHES calibrator grid lines you can only drag', async ({ page }) => {
+  await page.goto('/broken-planner.html')
+  const r = await web.a11ySmoke(page, { ...handlesOnly, throwOnFindings: false })
+  expect(r.findings.map((f) => f.caseId)).toEqual(['drag-only-handle', 'drag-only-handle'])
+  expect(r.findings[0].what).toBe("a drag handle Tab can't reach, with no number box beside it")
+  expect(r.findings.map((f) => f.where)).toEqual(['ew-resize handle 1', 'ew-resize handle 2'])
+  expect(r.findings[0].human).toMatch(/^An unnamed ew-resize handle \(number 1 on the page\) can only be moved by dragging: Tab can't reach it/)
+})
+
+test('🖐️ drag-only handles: PASSES the fixed planner (one moves with the arrow keys, one has a number box)', async ({ page }) => {
+  await page.goto('/fixed-planner.html')
+  const r = await web.a11ySmoke(page, handlesOnly)
+  expect(r.passed).toBe(1)
+  // it pressed the arrow keys and then put the line back where it was
+  await expect(page.locator('#line1')).toHaveAttribute('aria-valuenow', '107')
+})
+
+test('🖐️ drag-only handles: a handle that takes focus but ignores the arrow keys is caught', async ({ page }) => {
+  await page.setContent(`<div style="position:relative;width:300px;height:100px">
+    <div role="slider" tabindex="0" aria-label="Crop edge" aria-valuenow="40" style="position:absolute;left:40px;width:24px;height:100px;cursor:ew-resize"></div></div>`)
+  const r = await web.a11ySmoke(page, { ...handlesOnly, throwOnFindings: false })
+  expect(r.findings.map((f) => `${f.where}: ${f.what}`)).toEqual(['"Crop edge": focusable, but the arrow keys don\'t move it'])
+})
+
+test('👀 toBeVisible only means "has a box": the off-screen toast passes it, and fails toBeInViewport', async ({ page }) => {
+  // the trap, kept as a test so nobody walks back into it
+  await page.goto('/broken-planner.html')
+  const toast = page.locator('.toast')
+  await expect(toast).toBeVisible() // ✓ … and nobody can see it
+  await expect(toast).not.toBeInViewport() // the assertion that tells the truth
+  expect((await toast.boundingBox())!.x).toBeGreaterThan(page.viewportSize()!.width) // wholly past the right edge
+  // the hedgehog's own "what is on screen" agrees: the toast doesn't count as said
+  expect(await visibleTexts(page)).not.toContain('Exported ✓ planner.pdf')
+
+  await page.goto('/fixed-planner.html')
+  await expect(page.locator('.toast')).toBeInViewport()
+  expect(await visibleTexts(page)).toContain('Exported ✓ planner.pdf')
+})
+
+test('✂️🎀 clipping by a shape: a bookmark ribbon notched at the bottom, label too low vs clear of the notch', async ({ page }) => {
+  // the other common ribbon: notched at the bottom like a bookmark, the label sitting low in it
+  const ribbon = (padBottom: string) =>
+    `<div id="r" style="width:72px;height:44px;box-sizing:border-box;display:inline-flex;align-items:flex-end;justify-content:center;padding-bottom:${padBottom};background:#2a6;color:#fff;font:600 16px/18px system-ui;clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)">Home</div>`
+  await page.setContent(ribbon('0px'))
+  const low = await web.clippingCheck(page, { modes: ['normal'], throwOnFindings: false })
+  expect(low.findings.map((f) => f.what)).toEqual(['cut by the clip-path / mask on div#r (normal)'])
+  await page.setContent(ribbon('12px'))
+  expect((await web.clippingCheck(page, { modes: ['normal'] })).passed).toBe(1)
+})
+
+// ─────────────────────────────── 🎨 contrast through every layer, in every theme ───────────────────────────────
+// 🧾 Chaos Cache, November 2026: a see-through PIN sheet on a see-through backdrop was fine in the
+// dark theme and mud in the light one. broken-themes.html is that sheet in miniature.
+
+import { contrastCheck, inEveryTheme, measureContrast, themesByClass } from '../src'
+
+const THEMES = themesByClass(['', 'light', 'pink'])
+const inTheme = (r: Report, theme: string) => r.findings.filter((f) => f.where.startsWith(`[${theme}] `))
+
+test('🎨 contrast in every theme: CATCHES the see-through sheet, but only where it breaks (light + pink, not dark)', async ({ page }) => {
+  await page.goto('/broken-themes.html')
+  const r = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { within: '[role=dialog]', throwOnFindings: false }), { throwOnFindings: false })
+  // dark: the bugs hide here, which is exactly why one theme isn't enough
+  expect(inTheme(r, 'default')).toEqual([])
+  for (const theme of ['light', 'pink']) {
+    const ids = new Set(inTheme(r, theme).map((f) => f.caseId))
+    expect(ids, theme).toContain('color-contrast-layers')
+  }
+  // the light theme's box: a border one shade off white, a fill the same as the panel
+  const lightField = inTheme(r, 'light').find((f) => f.caseId === 'color-contrast-layers' && f.human.includes('Whose cards?'))
+  expect(lightField, 'the heading is named in the finding').toBeTruthy()
+  expect(lightField!.human).toMatch(/^In the light theme: /)
+})
+
+test('🎨 contrast in every theme: PASSES the fixed sheet (opaque panel, per-theme line and ring)', async ({ page }) => {
+  await page.goto('/fixed-themes.html')
+  const r = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { within: '[role=dialog]', throwOnFindings: false }))
+  expect(r.passed).toBeGreaterThan(12) // three themes × heading, words, label, button, placeholder, box, ring…
+})
+
+test('🎨 the layers are really mixed: the broken sheet\'s heading sits on page + 70% black + 30% black', async ({ page }) => {
+  await page.goto('/broken-themes.html')
+  await THEMES[1].apply(page) // light
+  const m = await measureContrast(page, { within: '[role=dialog]' })
+  const h = m.find((x) => x.words === 'Whose cards?')!
+  // white under 70% black = 76.5, then under 30% black = 53.55 → #363636
+  expect(h.bg).toBe('#363636')
+  expect(h.ratio).toBeLessThan(2)
+})
+
+test('🔲🎯 field borders and focus rings: CATCHES the faint box (light) and the cyan ring on pink, PASSES them fixed', async ({ page }) => {
+  await page.goto('/broken-themes.html?closed')
+  const bad = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { throwOnFindings: false }), { throwOnFindings: false })
+  expect(inTheme(bad, 'light').map((f) => f.caseId)).toContain('ui-boundary-contrast')
+  expect(inTheme(bad, 'pink').map((f) => f.caseId)).toContain('focus-ring-contrast')
+  expect(inTheme(bad, 'default')).toEqual([])
+  await page.goto('/fixed-themes.html?closed')
+  const good = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { throwOnFindings: false }))
+  expect(good.passed).toBeGreaterThan(6)
+})
+
+test('🎨 honest edges: covered text isn\'t judged, words on a picture are listed for a person, not passed', async ({ page }) => {
+  await page.goto('/fixed-themes.html')
+  await THEMES[1].apply(page)
+  const r = await contrastCheck(page, { skip: ['focus'] })
+  // the unreadable #ddd sentence is BEHIND the open dialog: not a finding
+  expect(r.findings).toEqual([])
+  const why = r.skipped.map((s) => s.reason).join('\n')
+  expect(why).toContain('words on a picture')
+  expect(why).toContain('check these by eye')
+  // and data-contrast-ok is respected
+  await page.evaluate(() => document.querySelector('.sheet p')!.setAttribute('style', 'color:#eee'))
+  const flagged = await contrastCheck(page, { skip: ['focus'], throwOnFindings: false })
+  expect(flagged.findings.length).toBe(1)
+  await page.evaluate(() => document.querySelector('.sheet p')!.setAttribute('data-contrast-ok', ''))
+  expect((await contrastCheck(page, { skip: ['focus'] })).findings).toEqual([])
+})
+
+test('🎨 a page with nothing in scope is skipped with a reason, never passed', async ({ page }) => {
+  await page.setContent('<div id="empty"></div>')
+  const r = await contrastCheck(page, { within: '#empty', skip: ['focus'] })
+  expect(r.passed).toBe(0)
+  expect(r.skipped.map((s) => s.reason).join()).toContain('this is not a pass')
 })
