@@ -647,8 +647,11 @@ test('🔲🎯 field borders and focus rings: CATCHES the faint box (light) and 
   await page.goto('/broken-themes.html?closed')
   const bad = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { throwOnFindings: false }), { throwOnFindings: false })
   expect(inTheme(bad, 'light').map((f) => f.caseId)).toContain('ui-boundary-contrast')
+  expect(inTheme(bad, 'light').find((f) => f.caseId === 'ui-boundary-contrast')!.human, 'a box is named by its label').toContain('"search"')
   expect(inTheme(bad, 'pink').map((f) => f.caseId)).toContain('focus-ring-contrast')
   expect(inTheme(bad, 'default')).toEqual([])
+  // 💊 the borderless box in a pill is judged by the PILL's frame: caught where the pill is faint (light)…
+  expect(inTheme(bad, 'light').some((f) => f.caseId === 'ui-boundary-contrast' && f.human.includes('"filter"'))).toBe(true)
   await page.goto('/fixed-themes.html?closed')
   const good = await inEveryTheme(page, THEMES, (p) => contrastCheck(p, { throwOnFindings: false }))
   expect(good.passed).toBeGreaterThan(6)
@@ -676,4 +679,16 @@ test('🎨 a page with nothing in scope is skipped with a reason, never passed',
   const r = await contrastCheck(page, { within: '#empty', skip: ['focus'] })
   expect(r.passed).toBe(0)
   expect(r.skipped.map((s) => s.reason).join()).toContain('this is not a pass')
+})
+
+test('🫥 walk: a box that an EARLIER box made disappear is skipped with a reason, not a 15-second crash', async ({ page }) => {
+  // typing a filter into the first box closes the open card the second box lived in (Chaos Cache, Nov 2026)
+  await page.setContent(`<label>search <input id="a"></label>
+    <div id="card"><label>which box? <input id="b"></label></div>
+    <script>document.getElementById('a').addEventListener('input', () => document.getElementById('card')?.remove())</script>`)
+  const t0 = Date.now()
+  const r = await web.walkEveryTextbox(page, { throwOnFindings: false })
+  expect(Date.now() - t0).toBeLessThan(60_000)
+  expect(r.skipped.map((s) => s.reason).join('\n')).toContain('"which box?" box: gone by the time the walk reached it')
+  expect(r.passed).toBeGreaterThan(10) // the search box itself was walked
 })

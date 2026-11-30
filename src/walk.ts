@@ -163,8 +163,15 @@ export async function walkEveryTextbox(page: Page, opts: WalkOptions = {}): Prom
 
   for (const b of boxes) {
     const box = boxLocator(page, b)
+    // 🫥 gone before its turn: an EARLIER box's text changed the page (a search filtered away the
+    // row this box lived in, a form closed). That's the app working, not a bug in this box, and
+    // boundingBox() would wait 15s for a box that isn't coming back. Say so; never pass it quietly.
+    if (!(await box.isVisible().catch(() => false))) {
+      report.skipped.push({ check: CHECK, reason: `"${b.key}" box: gone by the time the walk reached it (an earlier box's text changed the page), so it wasn't walked; walk it on its own to cover it` })
+      continue
+    }
     // 📐 can a person even reach it?
-    const bb = await box.boundingBox()
+    const bb = await box.boundingBox({ timeout: 2000 }).catch(() => null)
     const vp = page.viewportSize()
     if (bb && vp && (bb.x < 0 || bb.y < 0 || bb.x + bb.width > vp.width + 1)) {
       report.findings.push({

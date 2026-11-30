@@ -30,6 +30,9 @@
   button { font: inherit; margin-top: 0.75rem; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); }
   :focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
   .picture { margin-top: 0.75rem; padding: 0.5rem; color: #fff; background: #334 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='4' height='4' fill='%23f0f'/%3E%3C/svg%3E"); }
+  /* 💊 a search pill: the box inside has no border; the pill around it draws the frame */
+  .pill { display: inline-flex; align-items: center; gap: 0.25rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.5rem; background: var(--field); }
+  .pill input { border: 0; background: transparent; width: 10rem; }
   /* ?closed: no dialog, the page's own search box and button take focus */
   body.closed .scrim, body.closed .behind { display: none; }
   body:not(.closed) .tools { display: none; }
@@ -38,7 +41,8 @@
 <body>
 <main>
   <h1>Your collection</h1>
-  <div class="tools"><label for="q">search</label> <input id="q" placeholder="search the cards" style="width:14rem"> <button type="button">search</button></div>
+  <div class="tools"><label for="q">search</label> <input id="q" placeholder="search the cards" style="width:14rem"> <button type="button">search</button>
+    <label class="pill"><span aria-hidden="true">🔍</span><input aria-label="filter" placeholder="filter"></label></div>
   <p class="behind">This sentence is behind the dialog. It's covered, so it's not for reading right now.</p>
 </main>
 <div class="scrim">

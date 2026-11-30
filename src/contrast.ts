@@ -232,8 +232,15 @@ function measureInPage(a: { within: string | null; ignore: string; parts: string
     }
     return bits.join(' > ')
   }
-  const nameOf = (el: HTMLElement) =>
-    (el.getAttribute('aria-label') || el.textContent || (el as HTMLInputElement).placeholder || el.getAttribute('title') || el.tagName.toLowerCase()).replace(/\s+/g, ' ').trim().slice(0, 50)
+  // a box is named by its label (it has no text of its own), then aria-label, placeholder, title
+  const nameOf = (el: HTMLElement) => {
+    const lab = (el as HTMLInputElement).labels?.[0]
+    const own = lab ? [...lab.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(' ') || lab.textContent : ''
+    return (el.getAttribute('aria-label') || (own ?? '').trim() || el.textContent?.trim() || (el as HTMLInputElement).placeholder || el.getAttribute('title') || el.tagName.toLowerCase())
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 50)
+  }
   const largeText = (cs: CSSStyleDeclaration) => {
     const px = parseFloat(cs.fontSize)
     const w = parseInt(cs.fontWeight, 10) || 400
@@ -344,27 +351,42 @@ function measureInPage(a: { within: string | null; ignore: string; parts: string
       out.push({ part: 'placeholder', words: f.placeholder.slice(0, 60), path: pathOf(f), fg: hex(worst.fg), bg: hex(worst.v), ratio: Math.round(worst.r * 100) / 100, need: largeText(cs) ? 3 : 4.5, unsure: inside.picture ? 'it sits on a picture' : undefined })
     }
     if (a.parts.includes('fields')) {
-      // what's AROUND the box: the stack under it, without it
-      const around = groundAt(x, y, f, false)
-      let best = 0
-      let bestFg: RGBA = [0, 0, 0, 1]
-      let bestBg: RGBA = around.variants[0]
-      for (const v of around.variants) {
-        let here = 0
-        let fgHere: RGBA = inside.variants[0]
-        const fillR = ratio(inside.variants[0], v)
-        if (fillR > here) [here, fgHere] = [fillR, inside.variants[0]]
-        for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
-          const w = parseFloat(cs.getPropertyValue(`border-${side.toLowerCase()}-width`)) || 0
-          const st = cs.getPropertyValue(`border-${side.toLowerCase()}-style`)
-          if (w < 1 || st === 'none' || st === 'hidden') continue
-          const bc = over(parse(cs.getPropertyValue(`border-${side.toLowerCase()}-color`)), v)
-          const br = ratio(bc, v)
-          if (br > here) [here, fgHere] = [br, bc]
+      /** how well `el` stands out from what's under it, through its border or its fill (worst gradient variant) */
+      const edge = (el: Element) => {
+        const ecs = getComputedStyle(el)
+        const fill = groundAt(x, y, el, true).variants[0]
+        const around = groundAt(x, y, el, false)
+        let best = 0
+        let bestFg: RGBA = [0, 0, 0, 1]
+        let bestBg: RGBA = around.variants[0]
+        for (const v of around.variants) {
+          let here = ratio(fill, v)
+          let fgHere: RGBA = fill
+          for (const side of ['top', 'right', 'bottom', 'left']) {
+            const w = parseFloat(ecs.getPropertyValue(`border-${side}-width`)) || 0
+            const st = ecs.getPropertyValue(`border-${side}-style`)
+            if (w < 1 || st === 'none' || st === 'hidden') continue
+            const bc = over(parse(ecs.getPropertyValue(`border-${side}-color`)), v)
+            const br = ratio(bc, v)
+            if (br > here) [here, fgHere] = [br, bc]
+          }
+          if (best === 0 || here < best) [best, bestFg, bestBg] = [here, fgHere, v]
         }
-        if (best === 0 || here < best) [best, bestFg, bestBg] = [here, fgHere, v]
+        return { best, bestFg, bestBg, picture: around.picture }
       }
-      out.push({ part: 'field', words: nameOf(f as HTMLElement), path: pathOf(f), fg: hex(bestFg), bg: hex(bestBg), ratio: Math.round(best * 100) / 100, need: 3, unsure: around.picture ? 'it sits on a picture' : undefined })
+      let e = edge(f)
+      // 💊 a borderless box inside a pill (a search box with its icon beside it): the PILL draws
+      // the frame a person looks for. Try the nearest snug wrappers before calling it lost.
+      if (e.best < 3) {
+        for (let w = f.parentElement, k = 0; w && k < 3 && w !== root.parentElement; w = w.parentElement, k++) {
+          const wr = w.getBoundingClientRect()
+          if (wr.height > r.height * 2.5 + 8 || wr.width > r.width + 160) break
+          const we = edge(w)
+          if (we.best > e.best) e = we
+          if (e.best >= 3) break
+        }
+      }
+      out.push({ part: 'field', words: nameOf(f as HTMLElement), path: pathOf(f), fg: hex(e.bestFg), bg: hex(e.bestBg), ratio: Math.round(e.best * 100) / 100, need: 3, unsure: e.picture ? 'it sits on a picture' : undefined })
     }
   }
   scrollTo(sx, sy)
