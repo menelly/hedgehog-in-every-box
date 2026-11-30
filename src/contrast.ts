@@ -260,15 +260,31 @@ function measureInPage(a: { within: string | null; ignore: string; parts: string
     let ring: RGBA | null = null
     let reach = 0
     const ow = parseFloat(cs.outlineWidth) || 0
-    if (cs.outlineStyle !== 'none' && ow > 0) {
-      ring = parse(cs.outlineColor)
+    const oc = parse(cs.outlineColor)
+    if (cs.outlineStyle === 'auto' && ow > 0) {
+      // the browser's own ring: Chrome draws it two-tone (dark AND light), so it shows on any
+      // background, but its colours aren't in the computed style. Say so; don't guess.
+      out.push({ part: 'focus', words: nameOf(el), path: pathOf(el), fg: '', bg: '', ratio: 0, need: 3, unsure: "it uses the browser's own focus ring (outline: auto)" })
+      return out
+    }
+    // a TRANSPARENT outline is no ring at all: it's Tailwind's outline-none, kept for Windows
+    // high-contrast mode. Look for a box-shadow ring instead.
+    if (cs.outlineStyle !== 'none' && ow > 0 && oc[3] > 0.05) {
+      ring = oc
       reach = (parseFloat(cs.outlineOffset) || 0) + ow / 2
     } else if (cs.boxShadow && cs.boxShadow !== 'none') {
-      const c = cs.boxShadow.match(/(rgba?|color|oklch)\([^)]*\)/)
-      const spread = cs.boxShadow.match(/(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+(-?[\d.]+)px/)
-      if (c) {
-        ring = parse(c[0])
-        reach = Math.max(1, spread ? parseFloat(spread[4]) / 2 : 1)
+      // only RING-shaped shadows count (no offset, no blur, a spread): a soft drop shadow
+      // isn't a focus ring. With a ring-offset (Tailwind ring + ring-offset), the outermost
+      // layer is the ring a person sees; the inner one is the gap.
+      let best = -1
+      for (const layer of cs.boxShadow.split(/,(?![^(]*\))/)) {
+        const col = layer.match(/(rgba?|color|oklch|oklab|hsla?)\([^)]*\)/)
+        const nums = layer.replace(col?.[0] ?? '', '').match(/-?[\d.]+px/g)?.map(parseFloat) ?? []
+        const [dx = 0, dy = 0, blur = 0, spread = 0] = nums
+        if (!col || layer.includes('inset') || dx || dy || blur > 0.5 || spread <= 0) continue
+        const c = parse(col[0])
+        if (c[3] < 0.05) continue
+        if (spread > best) [best, ring, reach] = [spread, c, spread / 2]
       }
     }
     if (!ring) return [] // no outline or shadow: a11ySmoke's "looks the same focused" covers that

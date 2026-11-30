@@ -692,3 +692,22 @@ test('🫥 walk: a box that an EARLIER box made disappear is skipped with a reas
   expect(r.skipped.map((s) => s.reason).join('\n')).toContain('"which box?" box: gone by the time the walk reached it')
   expect(r.passed).toBeGreaterThan(10) // the search box itself was walked
 })
+
+test('🎯 focus rings are read honestly: outline-none is no ring, a drop shadow is no ring, ring-offset uses the OUTER ring, the browser\'s ring is listed', async ({ page }) => {
+  await page.setContent(`<style>
+    body { background: #fff; font: 14px system-ui }
+    /* Tailwind's outline-none (transparent) + ring-2 ring-offset-2: the outer layer is the ring a person sees */
+    #a:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #1d4ed8 }
+    /* a soft drop shadow is decoration, not a focus ring */
+    #b:focus-visible { outline: 2px solid transparent; box-shadow: 0 10px 15px rgba(0,0,0,.1) }
+    /* the same ring-offset with a ring that vanishes on white */
+    #c:focus-visible { outline: 2px solid transparent; box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #e0f2fe }
+  </style>
+  <button id="a">ringed</button> <button id="b">shadowed</button> <button id="c">pale</button>
+  <details><summary>more</summary>hi</details>`)
+  const r = await contrastCheck(page, { throwOnFindings: false })
+  const focus = r.findings.filter((f) => f.caseId === 'focus-ring-contrast')
+  expect(focus.map((f) => f.human).join('\n')).toContain('"pale"')
+  expect(focus.length, 'only the pale ring; not the outer blue one, not the drop shadow').toBe(1)
+  expect(r.skipped.map((s) => s.reason).join('\n')).toContain("browser's own focus ring")
+})
